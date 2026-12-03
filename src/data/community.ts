@@ -84,9 +84,11 @@ export interface AttendanceAccess {
   canTake: boolean;
   isOfficer: boolean;
   isDirector: boolean;
+  /** Marks every member: officers, and members given the attendance power. */
+  coversAll: boolean;
   rules: AttendanceRules;
   ledDrives: string[];
-  /** The drives this person belongs to. */
+  /** Their main drive (attendance follows it). */
   myDrives: string[];
 }
 
@@ -111,6 +113,8 @@ export interface AttendanceTotals {
   excused: number;
   absent: number;
   changed: number;
+  /** Marks for members outside the marker's drives, not saved. */
+  skipped: number;
 }
 
 export interface NewRehearsalInput {
@@ -118,6 +122,15 @@ export interface NewRehearsalInput {
   drive: string | null;
   title: string;
   startsAt: string | null;
+}
+
+/** An extra power given by officers. */
+export type MemberPower = "attendance" | "news";
+
+export interface MemberPowerGrant {
+  memberId: string;
+  fullName: string;
+  power: MemberPower;
 }
 
 export interface DriveHead {

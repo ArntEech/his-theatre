@@ -25,7 +25,8 @@ import { cx } from "@/lib/cx";
 import { StatusPill } from "./AttendanceBits";
 import { AddRehearsalSheet, RehearsalActionSheet } from "./RehearsalSheets";
 
-type Filter = "mine" | "all";
+/** "all", or one drive's name. */
+type Filter = string;
 
 export function RollCallPage() {
   const semester = useCurrentSemester();
@@ -39,18 +40,18 @@ export function RollCallPage() {
   const acc = access.data;
 
   // Rehearsals up to today that are still open to this person: drive heads 3 days after,
-  // officers 7, the Director until the semester closes; older ones during the catch-up.
+  // officers and cover 7, the Director until the semester closes; older ones during the catch-up.
   const markable = useMemo(() => {
     if (!acc || !rehearsals.data) return [];
     return rehearsals.data.filter((r) => {
       if (r.isCancelled || r.heldOn > t) return false;
-      if (r.drive && !acc.isOfficer && !acc.ledDrives.includes(r.drive)) return false;
+      if (r.drive && !acc.coversAll && !acc.ledDrives.includes(r.drive)) return false;
       const d = markDeadline(r.heldOn, acc);
       return !d || t <= d;
     });
   }, [acc, rehearsals.data, t]);
 
-  const relevant = (r: Rehearsal) => !r.drive || acc?.isOfficer || acc?.ledDrives.includes(r.drive);
+  const relevant = (r: Rehearsal) => !r.drive || acc?.coversAll || acc?.ledDrives.includes(r.drive);
   const fallback =
     markable.filter((r) => r.heldOn === t).find((r) => r.drive && acc?.ledDrives.includes(r.drive)) ??
     markable.filter((r) => r.heldOn === t).find(relevant) ??
@@ -65,7 +66,7 @@ export function RollCallPage() {
         title="Take Attendance"
         back={{ to: "/attendance", label: "Attendance" }}
         action={
-          acc?.canTake ? (
+          acc?.canTake && (acc.isOfficer || acc.ledDrives.length > 0) ? (
             <button
               type="button"
               aria-label="Add a rehearsal"
@@ -80,7 +81,7 @@ export function RollCallPage() {
       {(semester.isPending || access.isPending || rehearsals.isPending) && <LoadingBlock lines={6} />}
       {rehearsals.isError && <ErrorNotice error={rehearsals.error} onRetry={() => rehearsals.refetch()} />}
       {acc && !acc.canTake && (
-        <ContentUnavailable title="Not for You" description="Only officers and drive heads take attendance." />
+        <ContentUnavailable title="Not for You" description="Drive heads take attendance, and the people covering for them." />
       )}
 
       {acc?.canTake && rehearsals.data && (
@@ -107,21 +108,30 @@ export function RollCallPage() {
             <>
               {deadlineNote(selected, acc, t) && (
                 <p className="mb-3 px-1 text-footnote text-label-2">
-                  Open{deadlineNote(selected, acc, t)}. Drive heads have {acc.rules.headDays} days after a rehearsal and
-                  officers {acc.rules.officerDays}; rehearsals before the app started stay open until{" "}
+                  Open{deadlineNote(selected, acc, t)}. Drive heads have {acc.rules.headDays} days after a rehearsal, and
+                  officers and cover {acc.rules.officerDays}; rehearsals before the app started stay open until{" "}
                   {acc.rules.catchUpUntil ? formatDay(acc.rules.catchUpUntil) : "the catch-up date"}.
                 </p>
               )}
-              <Roll key={selected.id} rehearsal={selected} myDrives={[...new Set([...acc.ledDrives, ...acc.myDrives])]} />
+              {acc.coversAll && selected.heldOn < t && (
+                <button
+                  type="button"
+                  onClick={() => setActing(selected)}
+                  className="mb-3 px-1 text-left text-footnote font-semibold text-tint-text active:opacity-60"
+                >
+                  No meeting that day? Mark it as no rehearsal
+                </button>
+              )}
+              <Roll key={selected.id} rehearsal={selected} coversAll={acc.coversAll} ledDrives={acc.ledDrives} />
             </>
           ) : (
             <ContentUnavailable
               title="Nothing to Mark"
-              description={`Rehearsals appear here on the day and stay open ${acc.isOfficer ? acc.rules.officerDays : acc.rules.headDays} days after. Add one if a rehearsal is happening.`}
+              description={`Rehearsals appear here on the day and stay open ${acc.coversAll ? acc.rules.officerDays : acc.rules.headDays} days after.`}
             />
           )}
 
-          <ListSection header="Coming Up" footer="Tap a rehearsal to cancel it. Officers cancel any; drive heads their own drive's extra rehearsals.">
+          <ListSection header="Coming Up" footer="Tap a rehearsal to cancel it. Officers and cover cancel any; drive heads their own drive's extra rehearsals.">
             {upcoming.map((r) => (
               <ListRow
                 key={r.id}
@@ -150,8 +160,11 @@ export function RollCallPage() {
           <RehearsalActionSheet
             rehearsal={acting}
             onClose={() => setActing(null)}
+            today={t}
             canChange={Boolean(
-              acting && (acc.isOfficer || (acting.kind === "extra" && acting.drive && acc.ledDrives.includes(acting.drive))),
+              acting &&
+                (acc.coversAll ||
+                  (acting.kind === "extra" && acting.drive && acc.ledDrives.includes(acting.drive) && acting.heldOn >= t)),
             )}
           />
         </>
@@ -171,7 +184,7 @@ function driveNames(rs: Rehearsal[]) {
   return rs.map((r) => r.drive).filter((d): d is string => Boolean(d));
 }
 
-function Roll({ rehearsal, myDrives }: { rehearsal: Rehearsal; myDrives: string[] }) {
+function Roll({ rehearsal, coversAll, ledDrives }: { rehearsal: Rehearsal; coversAll: boolean; ledDrives: string[] }) {
   const roll = useRollCall(rehearsal.id);
   const save = useApiMutation(markAttendance);
   const decide = useApiMutation(decideExcuse);
@@ -180,12 +193,13 @@ function Roll({ rehearsal, myDrives }: { rehearsal: Rehearsal; myDrives: string[
   const [draft, setDraft] = useState<Map<string, AttendanceStatus | null>>(
     () => new Map(pendingFor(rehearsal.id).map((m) => [m.memberId, m.status])),
   );
-  const [filter, setFilter] = useState<Filter>(rehearsal.drive || myDrives.length ? "mine" : "all");
+  // Drive heads get only their own drive from the server; cover gets everyone and can narrow
+  // the list to one drive. A head who also covers starts on their own drive.
+  const [filter, setFilter] = useState<Filter>(coversAll && ledDrives.length === 1 && !rehearsal.drive ? ledDrives[0] : "all");
   const [query, setQuery] = useState("");
-  const forDrive = rehearsal.drive ? [rehearsal.drive] : myDrives;
 
   useEffect(() => {
-    if (roll.data && !roll.data.some((r) => forDrive.some((d) => r.drives.includes(d)))) setFilter("all");
+    if (filter !== "all" && roll.data && !roll.data.some((r) => r.drives.includes(filter))) setFilter("all");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roll.data]);
 
@@ -193,11 +207,14 @@ function Roll({ rehearsal, myDrives }: { rehearsal: Rehearsal; myDrives: string[
   if (roll.isError) return <ErrorNotice error={roll.error} onRetry={() => roll.refetch()} />;
 
   const people = roll.data ?? [];
+  const driveChips = rehearsal.drive
+    ? []
+    : [...new Set(people.flatMap((p) => p.drives))].sort((a, b) => a.localeCompare(b));
   const statusOf = (id: string, server: AttendanceStatus | null) => (draft.has(id) ? draft.get(id)! : server);
   const q = query.trim().toLowerCase();
   const shown = people.filter(
     (p) =>
-      (filter === "all" || forDrive.some((d) => p.drives.includes(d))) &&
+      (filter === "all" || p.drives.includes(filter)) &&
       (!q || p.fullName.toLowerCase().includes(q) || p.memberCode.toLowerCase().includes(q)),
   );
   const counts = { present: 0, excused: 0, absent: 0, none: 0 };
@@ -229,33 +246,42 @@ function Roll({ rehearsal, myDrives }: { rehearsal: Rehearsal; myDrives: string[
     save.mutate([rehearsal.id, changes], {
       onSuccess: (r) => {
         setDraft(new Map());
-        flash(`Saved: ${r.present} present, ${r.absent} absent, ${r.excused} with excuse.`, "success");
+        flash(
+          `Saved: ${r.present} present, ${r.absent} absent, ${r.excused} with excuse.` +
+            (r.skipped ? ` ${r.skipped} from other drives weren't saved.` : ""),
+          r.skipped ? "info" : "success",
+        );
       },
     });
   }
 
   return (
     <>
-      <div className="mb-3 flex gap-2">
-        {(forDrive.length ? (["mine", "all"] as Filter[]) : (["all"] as Filter[])).map((f) => (
-          <button
-            key={f}
-            type="button"
-            onClick={() => setFilter(f)}
-            className={cx(
-              "min-h-9 rounded-full px-3.5 text-subhead font-semibold",
-              filter === f ? "bg-tint text-on-tint" : "bg-fill text-label",
-            )}
-          >
-            {f === "all" ? "Everyone" : forDrive.length === 1 ? forDrive[0] : "My Drives"}
-          </button>
-        ))}
-      </div>
+      {driveChips.length > 1 && (
+        <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
+          {["all", ...driveChips].map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              className={cx(
+                "min-h-9 shrink-0 rounded-full px-3.5 text-subhead font-semibold",
+                filter === f ? "bg-tint text-on-tint" : "bg-fill text-label",
+              )}
+            >
+              {f === "all" ? (coversAll ? "Everyone" : "All My Drives") : f}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="mb-3">
         <SearchField value={query} onChange={setQuery} placeholder="Search by name or ID" label="Search the roll" />
       </div>
       <p className="mb-2 px-1 text-footnote text-label-2">
-        Tap a name to mark: Present → Absent → Absent with excuse → clear.
+        Tap a name to mark: Present → Absent → Absent with excuse → clear.{" "}
+        {coversAll
+          ? "You can mark everyone. Each person has one mark, under their main drive."
+          : `This list is the members whose main drive is ${ledDrives.length === 1 ? ledDrives[0] : "one you lead"}.`}
       </p>
 
       <ListSection
@@ -316,7 +342,9 @@ function Roll({ rehearsal, myDrives }: { rehearsal: Rehearsal; myDrives: string[
         })}
         {shown.length === 0 && (
           <ListItem>
-            <p className="text-center text-subhead text-label-2">No one matches.</p>
+            <p className="text-center text-subhead text-label-2">
+              {people.length ? "No one matches." : "No one in your drive is on the roll for this rehearsal."}
+            </p>
           </ListItem>
         )}
       </ListSection>

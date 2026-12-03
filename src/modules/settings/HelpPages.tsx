@@ -61,7 +61,7 @@ const GUIDES: Record<GuideRole, Topic[]> = {
     {
       title: "Attendance",
       steps: [
-        "Rehearsals are every Tuesday and Thursday. Your drive head or an officer marks you Present, Absent, or Absent with excuse.",
+        "Rehearsals are every Tuesday and Thursday. The head of your main drive marks you Present, Absent, or Absent with excuse; if they're away, an officer or someone covering does. You get one mark per rehearsal, even if you're interested in other drives.",
         "Home shows this month's rehearsals and your streak. Attendance shows the calendar and your rate.",
         "Can't make it? On Attendance, tap “I Can't Come” before the rehearsal and give a reason. If it's approved you're marked Absent with excuse, which doesn't count against you.",
         "A mark looks wrong? Speak to your drive head or an officer. Drive heads can correct it for 3 days after the rehearsal, officers for 7.",
@@ -117,7 +117,9 @@ const GUIDES: Record<GuideRole, Topic[]> = {
         "Take attendance: Attendance → the clipboard at the top. Tap each name: Present, Absent, Absent with excuse. Then Save.",
         "No signal at the venue? Save on Phone. It's sent when you're back online.",
         "Forgot? Drive heads have 3 days after a rehearsal to mark it or add people; officers 7; the Director any time while the semester is open. Rehearsals before the app started stay open until 6 December. A reminder comes the evening of a rehearsal if you haven't taken it.",
-        "Each member is on the roll from the week their dues start.",
+        "Each member is on the roll from the week their dues start, under their main drive only. Drive heads see the members whose main drive they lead.",
+        "Attendance for Everyone: officers, and members given this power on their member page (e.g. the secretaries), can mark anyone when a drive head is away, with the officers' 7 days.",
+        "Members choose their own main drive in Settings → Account; both drive heads get a notification when it changes. Officers can also change it in Members → the person → Edit Details → Main drive. Pull down the roll call to see the latest list.",
         "Admin → Attendance: excuse requests, who's missing a lot, everyone's rate, and adding or cancelling rehearsals. A cancelled rehearsal posts a notice on News.",
         "The Director chooses drive heads in Admin → Attendance → Drive Heads.",
       ],
@@ -243,6 +245,10 @@ const FAQ: { q: string; a: ReactNode }[] = [
   {
     q: "How do I install it on my phone?",
     a: "Settings → Install the App shows the exact steps for your phone. On iPhone it's Safari → Share → Add to Home Screen.",
+  },
+  {
+    q: "How do I change my drive or details?",
+    a: "Settings → Account. Change your main drive, the other drives you're interested in, your phone, birthday, level, course or hall, then tap Save. Your drive heads see the change the next time they open or pull down the roll call. Your name, Member ID and dues category are changed by the officers.",
   },
   {
     q: "Who can see my details?",

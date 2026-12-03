@@ -70,6 +70,8 @@ export interface MockCommunity {
   attendance: { rehearsalId: string; memberId: string; status: import("../community").AttendanceStatus; markedBy: string; markedAt: string }[];
   excuses: { rehearsalId: string; memberId: string; reason: string; status: "pending" | "approved" | "declined" }[];
   driveHeads: { memberId: string; drive: string }[];
+  /** Powers given by officers (absent in older saved demo data). */
+  powers?: { memberId: string; power: import("../community").MemberPower }[];
   posts: MockPost[];
   images: Record<string, string[]>;
   likes: { postId: string; memberId: string; at: string }[];

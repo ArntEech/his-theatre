@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Rehearsal } from "@/data/community";
-import { buildDays, drivesOf, markDeadline, missedInARow, nextRehearsal, nextStatus, summarize } from "./attendance";
+import { attendanceDrives, buildDays, drivesOf, markDeadline, missedInARow, nextRehearsal, nextStatus, summarize } from "./attendance";
 import { DEFAULT_ATTENDANCE_RULES as rules } from "@/data/community";
 
 const r = (id: string, heldOn: string, extra: Partial<Rehearsal> = {}): Rehearsal => ({
@@ -95,5 +95,14 @@ describe("attendance", () => {
     expect(markDeadline("2026-12-01", { isDirector: false, isOfficer: true, rules })).toBe("2026-12-08");
     expect(markDeadline("2026-12-01", { isDirector: true, isOfficer: true, rules })).toBeNull();
     expect(markDeadline("2026-11-10", { isDirector: false, isOfficer: false, rules })).toBe("2026-12-06");
+  });
+
+  it("gives attendance cover the officers' 7 days", () => {
+    expect(markDeadline("2026-12-01", { isDirector: false, isOfficer: false, coversAll: true, rules })).toBe("2026-12-08");
+  });
+
+  it("counts attendance under the main drive only", () => {
+    expect(attendanceDrives(" Tribe of Judah ")).toEqual(["Tribe of Judah"]);
+    expect(attendanceDrives("")).toEqual([]);
   });
 });

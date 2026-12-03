@@ -115,11 +115,13 @@ export function AttendancePage() {
       )}
 
       {access.data?.canTake && (
-        <ListSection header={access.data.isOfficer ? "Officers" : "Drive Heads"}>
+        <ListSection header={access.data.isOfficer ? "Officers" : access.data.ledDrives.length ? "Drive Heads" : "Attendance Cover"}>
           <ListRow
             leading={<IconTile icon={ClipboardCheck} color="gold" />}
             title="Take Attendance"
-            subtitle={access.data.isOfficer ? "Today, or up to 7 days back" : "Today, or up to 3 days back"}
+            subtitle={`${access.data.coversAll ? "Everyone" : access.data.ledDrives.join(", ")} · today, or up to ${
+              access.data.coversAll ? access.data.rules.officerDays : access.data.rules.headDays
+            } days back`}
             to="/attendance/take"
           />
           {access.data.isOfficer && (
