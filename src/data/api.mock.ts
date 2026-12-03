@@ -38,6 +38,7 @@ import {
   type MemberFilters,
   type MemberListItem,
   type MemberUpdate,
+  type MyProfileUpdate,
   type MyDues,
   type NewMemberInput,
   type OtherIncome,
@@ -67,6 +68,8 @@ import {
   type AttendanceOverviewRow,
   type AttendanceTotals,
   type DriveHead,
+  type MemberPower,
+  type MemberPowerGrant,
   type MyAttendance,
   type MySettings,
   type NewRehearsalInput,
@@ -82,7 +85,8 @@ import {
   type ReportedComment,
   type RollCallEntry,
 } from "./community";
-import { buildDays, drivesOf, markDeadline, missedInARow, nextRehearsal, summarize } from "@/lib/attendance";
+import { DRIVES } from "@/lib/drives";
+import { attendanceDrives, buildDays, drivesOf, markDeadline, missedInARow, nextRehearsal, summarize } from "@/lib/attendance";
 
 /* ------------------------------------------------------------------ */
 /* Mock plumbing                                                        */
@@ -530,6 +534,41 @@ export async function getMemberPhotos(): Promise<Record<string, string>> {
   const photos = db.photos ?? {};
   if (isAdmin(me) && hasOfficerPin(me)) return { ...photos };
   return photos[me.id] ? { [me.id]: photos[me.id] } : {};
+}
+
+export async function updateMyProfile(input: MyProfileUpdate): Promise<Member> {
+  await delay();
+  const me = requireMember();
+  const drives = [...new Set<string>([...DRIVES, ...db.members.map((m) => m.drive.trim()).filter(Boolean)])];
+  const drive = input.drive.trim();
+  if (!drives.includes(drive)) throw new ApiError("Choose your main drive from the list.", "invalid");
+  const others = [...new Set(input.driveInterests.map((d) => d.trim()))].filter((d) => d && d !== drive);
+  if (others.some((d) => !drives.includes(d))) throw new ApiError("Choose other drives from the list.", "invalid");
+  const phone = input.phone.trim();
+  if (phone && !/^\+?[0-9 ]{9,16}$/.test(phone)) throw new ApiError("Write the phone number like 0241234567.", "invalid");
+  if ((input.birthDay === null) !== (input.birthMonth === null))
+    throw new ApiError("Give both the day and month of your birthday.", "invalid");
+  if (input.level !== null && (input.level < 100 || input.level > 900 || input.level % 100 !== 0))
+    throw new ApiError("Level should be like 100, 200, 300 or 400.", "invalid");
+  const member = findMember(me.id);
+  const before = member.drive.trim();
+  member.drive = drive;
+  member.phone = phone;
+  member.profile = {
+    ...member.profile,
+    driveInterests: others.join(", "),
+    birthDay: input.birthDay,
+    birthMonth: input.birthMonth,
+    level: input.level,
+    course: input.course.trim(),
+    hall: input.hall.trim(),
+    experience: input.experience.trim(),
+    experienceNotes: input.experienceNotes.trim(),
+  };
+  if (before !== drive)
+    audit(member, "update", "members", `${member.fullName} changed their main drive from ${before || "none"} to ${drive}`);
+  persist();
+  return { ...member };
 }
 
 export async function setMyPhoto(image: string | null): Promise<void> {
@@ -1533,6 +1572,24 @@ function community(): MockCommunity {
   return db.community;
 }
 
+/** Powers held by office (officers) or given by an officer. */
+function hasPower(m: Member, power: MemberPower): boolean {
+  return isOfficerNow(m) || (community().powers ?? []).some((p) => p.memberId === m.id && p.power === power);
+}
+
+function coversAll(m: Member) {
+  return hasPower(m, "attendance");
+}
+
+function newsOfficer(m: Member) {
+  return hasPower(m, "news");
+}
+
+/** Cover marks everyone; a drive head marks the members whose main drive they lead. */
+function mayMark(me: Member, m: Member) {
+  return coversAll(me) || ledDrives(me).includes(m.drive.trim());
+}
+
 function memberDrives(m: Member): string[] {
   return drivesOf(m.drive, m.profile.driveInterests);
 }
@@ -1706,7 +1763,7 @@ function rehearsalDaysFor(member: Member, semesterId: string): MyAttendance {
         .filter((e) => e.memberId === member.id && ids.has(e.rehearsalId))
         .map((e) => [e.rehearsalId, { reason: e.reason, status: e.status }]),
     ),
-    { drives: memberDrives(member), from: start, until: member.leftOn },
+    { drives: attendanceDrives(member.drive), from: start, until: member.leftOn },
     today(),
   );
   return { semesterId, days, summary: summarize(days), next: nextRehearsal(days) };
@@ -1714,8 +1771,8 @@ function rehearsalDaysFor(member: Member, semesterId: string): MyAttendance {
 
 function requireTaker(): Member {
   const me = requireMember();
-  if (!isOfficerNow(me) && ledDrives(me).length === 0)
-    throw new ApiError("Only officers and drive heads take attendance.", "forbidden");
+  if (!coversAll(me) && ledDrives(me).length === 0)
+    throw new ApiError("Only drive heads and the people covering for them take attendance.", "forbidden");
   return me;
 }
 
@@ -1724,14 +1781,15 @@ function markProblem(me: Member, r: Rehearsal): string | null {
   if (findSemester(r.semesterId).isClosed) return "This semester is closed.";
   if (r.isCancelled) return "This rehearsal was cancelled.";
   if (r.heldOn > t) return "You can take attendance on the day of the rehearsal.";
-  if (!isOfficerNow(me) && !ledDrives(me).length) return "Only officers and drive heads take attendance.";
+  if (!coversAll(me) && !ledDrives(me).length) return "Only drive heads and the people covering for them take attendance.";
   const deadline = markDeadline(r.heldOn, {
     isDirector: me.role === "super_admin" && hasOfficerPin(me),
     isOfficer: isOfficerNow(me),
+    coversAll: coversAll(me),
     rules: DEFAULT_ATTENDANCE_RULES,
   });
   if (deadline && t > deadline)
-    return `Attendance for ${formatDay(r.heldOn)} closed on ${formatDay(deadline)}. Ask ${isOfficerNow(me) ? "the Director" : "an officer"} to change it.`;
+    return `Attendance for ${formatDay(r.heldOn)} closed on ${formatDay(deadline)}. Ask ${coversAll(me) ? "the Director" : "an officer"} to change it.`;
   return null;
 }
 
@@ -1739,6 +1797,7 @@ function markProblem(me: Member, r: Rehearsal): string | null {
 function onRoll(m: Member, r: Rehearsal): boolean {
   const ms = db.memberSemesters.find((x) => x.memberId === m.id && x.semesterId === r.semesterId);
   if (!ms || !m.isActive || (m.leftOn && m.leftOn < r.heldOn)) return false;
+  if (r.drive && m.drive.trim() !== r.drive) return false;
   const start = weeksOf(r.semesterId).find((w) => w.weekNo === ms.startWeekNo)?.weekStart;
   return !start || r.heldOn >= start;
 }
@@ -1754,13 +1813,15 @@ export async function getAttendanceAccess(): Promise<AttendanceAccess> {
   const me = requireMember();
   const led = ledDrives(me);
   const isOfficer = isOfficerNow(me);
+  const all = coversAll(me);
   return {
-    canTake: isOfficer || led.length > 0,
+    canTake: all || led.length > 0,
     isOfficer,
     isDirector: me.role === "super_admin" && hasOfficerPin(me),
+    coversAll: all,
     rules: DEFAULT_ATTENDANCE_RULES,
     ledDrives: led,
-    myDrives: memberDrives(me),
+    myDrives: attendanceDrives(me.drive),
   };
 }
 
@@ -1788,7 +1849,7 @@ export async function listRehearsals(semesterId: string): Promise<Rehearsal[]> {
 
 export async function getRollCall(rehearsalId: string): Promise<RollCallEntry[]> {
   await delay();
-  requireTaker();
+  const me = requireTaker();
   const c = community();
   const r = findRehearsal(rehearsalId);
   return db.memberSemesters
@@ -1796,7 +1857,7 @@ export async function getRollCall(rehearsalId: string): Promise<RollCallEntry[]>
     .map((ms) => findMember(ms.memberId))
     .filter((m) => {
       const marked = c.attendance.some((a) => a.rehearsalId === r.id && a.memberId === m.id);
-      return marked || onRoll(m, r);
+      return (marked || onRoll(m, r)) && mayMark(me, m);
     })
     .map((m) => {
       const a = c.attendance.find((x) => x.rehearsalId === r.id && x.memberId === m.id);
@@ -1805,7 +1866,7 @@ export async function getRollCall(rehearsalId: string): Promise<RollCallEntry[]>
         memberId: m.id,
         memberCode: m.memberCode,
         fullName: m.fullName,
-        drives: memberDrives(m),
+        drives: attendanceDrives(m.drive),
         status: a?.status ?? null,
         markedByName: a ? memberName(a.markedBy) : null,
         markedAt: a?.markedAt ?? null,
@@ -1823,8 +1884,13 @@ export async function markAttendance(rehearsalId: string, marks: AttendanceMarkI
   const problem = markProblem(me, r);
   if (problem) throw new ApiError(problem, "forbidden");
   let changed = 0;
+  let skipped = 0;
   for (const m of marks) {
     const member = db.members.find((x) => x.id === m.memberId);
+    if (member && !mayMark(me, member)) {
+      skipped++;
+      continue;
+    }
     const i = c.attendance.findIndex((a) => a.rehearsalId === r.id && a.memberId === m.memberId);
     if (!member || (!onRoll(member, r) && i < 0)) continue;
     if (m.status === null) {
@@ -1846,6 +1912,7 @@ export async function markAttendance(rehearsalId: string, marks: AttendanceMarkI
     excused: rows.filter((a) => a.status === "excused").length,
     absent: rows.filter((a) => a.status === "absent").length,
     changed,
+    skipped,
   };
   if (changed)
     audit(
@@ -1898,15 +1965,18 @@ export async function cancelRehearsal(id: string, reason: string, cancel = true)
   await delay();
   const me = requireMember();
   const r = findRehearsal(id);
-  if (r.kind === "regular") {
-    if (!isOfficerNow(me)) throw new ApiError("Only officers can cancel a regular rehearsal.", "forbidden");
-  } else requireRehearsalPower(me, r.drive);
-  if (cancel && r.heldOn < today()) throw new ApiError("That rehearsal has already happened.", "invalid");
+  // Officers and cover: any rehearsal, past days included. Drive heads: their drive's extras, from today.
+  if (!coversAll(me)) {
+    if (r.kind === "regular") throw new ApiError("Only officers can cancel a regular rehearsal.", "forbidden");
+    requireRehearsalPower(me, r.drive);
+    if (cancel && r.heldOn < today())
+      throw new ApiError("That rehearsal has already happened. Ask an officer to mark it as no rehearsal.", "invalid");
+  }
   const was = r.isCancelled;
   r.isCancelled = cancel;
   r.cancelReason = cancel ? reason.trim() || null : null;
   audit(me, "insert", "rehearsals", `${cancel ? "cancelled" : "restored"} the rehearsal on ${formatDay(r.heldOn)}${r.cancelReason ? `: ${r.cancelReason}` : ""}`);
-  if (cancel && !was) {
+  if (cancel && !was && r.heldOn >= today()) {
     community().posts.push(newMockPost({
       authorId: me.id,
       authorLabel: me.position ?? "His Theatre",
@@ -1940,6 +2010,8 @@ export async function decideExcuse(rehearsalId: string, memberId: string, approv
   const me = requireTaker();
   const c = community();
   const r = findRehearsal(rehearsalId);
+  if (!mayMark(me, findMember(memberId)))
+    throw new ApiError("That member's drive head answers their excuse.", "forbidden");
   const e = c.excuses.find((x) => x.rehearsalId === rehearsalId && x.memberId === memberId);
   if (!e) throw new ApiError("Request not found.", "not_found");
   e.status = approve ? "approved" : "declined";
@@ -2006,10 +2078,37 @@ export async function setDriveHead(memberId: string, drive: string, on: boolean)
   persist();
 }
 
+export async function listMemberPowers(): Promise<MemberPowerGrant[]> {
+  await delay();
+  requireMember();
+  return (community().powers ?? [])
+    .map((p) => ({ memberId: p.memberId, fullName: memberName(p.memberId), power: p.power }))
+    .sort((a, b) => a.power.localeCompare(b.power) || a.fullName.localeCompare(b.fullName));
+}
+
+export async function setMemberPower(memberId: string, power: MemberPower, on: boolean): Promise<void> {
+  await delay();
+  const me = requireAdmin();
+  const m = findMember(memberId);
+  const c = community();
+  const list = (c.powers ??= []);
+  const had = list.some((p) => p.memberId === memberId && p.power === power);
+  c.powers = list.filter((p) => !(p.memberId === memberId && p.power === power));
+  if (on) c.powers.push({ memberId, power });
+  if (had !== on)
+    audit(
+      me,
+      "insert",
+      "member_powers",
+      `${on ? "gave" : "took away from"} ${m.fullName} ${power === "attendance" ? "attendance for everyone" : "News officer"}`,
+    );
+  persist();
+}
+
 export async function listDrives(): Promise<string[]> {
   await delay();
   const me = requireMember();
-  const set = new Set(ledDrives(me));
+  const set = new Set<string>([...DRIVES, ...ledDrives(me)]);
   const visible = isOfficerNow(me) ? db.members.filter((m) => m.isActive) : [me];
   for (const m of visible) for (const d of memberDrives(m)) set.add(d);
   return [...set].sort();
@@ -2038,7 +2137,7 @@ function newMockPost(p: Partial<MockPost> & { body: string }): MockPost {
 }
 
 function canSeePost(me: Member, p: MockPost) {
-  return !p.drive || isOfficerNow(me) || memberDrives(me).includes(p.drive) || ledDrives(me).includes(p.drive);
+  return !p.drive || newsOfficer(me) || memberDrives(me).includes(p.drive) || ledDrives(me).includes(p.drive);
 }
 
 function findPost(id: string): MockPost {
@@ -2054,7 +2153,8 @@ function postLabels(me: Member): string[] {
     if (me.position) out.add(me.position);
     out.add("Officer");
   }
-  if ((isOfficerNow(me) || led.length) && me.portfolio.trim()) out.add(me.portfolio.trim());
+  if ((newsOfficer(me) || led.length) && me.portfolio.trim()) out.add(me.portfolio.trim());
+  if (newsOfficer(me)) out.add("Officer");
   for (const d of led) out.add(`Head, ${d}`);
   return [...out];
 }
@@ -2135,9 +2235,9 @@ export async function getNewsAccess(): Promise<NewsAccess> {
   await delay();
   const me = requireMember();
   const led = ledDrives(me);
-  const isOfficer = isOfficerNow(me);
+  const isOfficer = newsOfficer(me);
   const drives = isOfficer
-    ? [...new Set(db.members.filter((m) => m.isActive).flatMap(memberDrives))].sort()
+    ? [...new Set([...DRIVES, ...db.members.filter((m) => m.isActive).flatMap(memberDrives)])].sort()
     : led;
   return {
     canPost: isOfficer || led.length > 0,
@@ -2180,7 +2280,7 @@ export async function getPostImages(postId: string): Promise<string[]> {
 export async function createPost(input: PostInput): Promise<string> {
   await delay();
   const me = requireMember();
-  const isOfficer = isOfficerNow(me);
+  const isOfficer = newsOfficer(me);
   const led = ledDrives(me);
   if (!isOfficer && !led.length) throw new ApiError("Only officers and drive heads can post.", "forbidden");
   const body = input.body.trim();
@@ -2254,7 +2354,7 @@ export async function deletePost(id: string): Promise<void> {
 export async function pinPost(id: string, pin: boolean): Promise<void> {
   await delay();
   const me = requireMember();
-  if (!isOfficerNow(me)) throw new ApiError("Only officers can pin posts.", "forbidden");
+  if (!newsOfficer(me)) throw new ApiError("Only officers can pin posts.", "forbidden");
   const c = community();
   if (pin && c.posts.filter((p) => p.pinnedAt && p.id !== id).length >= 3)
     throw new ApiError("Up to 3 posts can be pinned. Unpin one first.", "invalid");
@@ -2353,7 +2453,7 @@ export async function deleteComment(id: string): Promise<void> {
   const x = c.comments.find((y) => y.id === id);
   if (!x) throw new ApiError("Comment not found.", "not_found");
   const p = findPost(x.postId);
-  if (x.memberId !== me.id && !isOfficerNow(me) && p.authorId !== me.id)
+  if (x.memberId !== me.id && !newsOfficer(me) && p.authorId !== me.id)
     throw new ApiError("You can't remove this comment.", "forbidden");
   if (x.memberId !== me.id) audit(me, "delete", "post_comments", `removed a comment by ${memberName(x.memberId)}: ${x.body.slice(0, 60)}`);
   c.comments = c.comments.filter((y) => y.id !== id && y.parentId !== id);
@@ -2383,7 +2483,7 @@ export async function getLikers(postId: string): Promise<PersonRef[]> {
 export async function getViewers(postId: string): Promise<PersonRef[]> {
   await delay();
   const me = requireMember();
-  if (!isOfficerNow(me)) throw new ApiError("Only officers can see who viewed a post.", "forbidden");
+  if (!newsOfficer(me)) throw new ApiError("Only officers can see who viewed a post.", "forbidden");
   return community()
     .views.filter((v) => v.postId === postId)
     .sort((a, b) => b.at.localeCompare(a.at))
@@ -2392,7 +2492,8 @@ export async function getViewers(postId: string): Promise<PersonRef[]> {
 
 export async function getReportedComments(): Promise<ReportedComment[]> {
   await delay();
-  requireAdmin();
+  const me = requireMember();
+  if (!newsOfficer(me)) throw new ApiError("Only officers can see reports.", "forbidden");
   const c = community();
   const ids = [...new Set(c.reports.map((r) => r.commentId))];
   return ids

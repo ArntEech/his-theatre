@@ -55,6 +55,7 @@ import {
   type MemberProfile,
   type MemberSemester,
   type MemberUpdate,
+  type MyProfileUpdate,
   type MyDues,
   type NewMemberInput,
   type OtherIncome,
@@ -82,6 +83,8 @@ import {
   type AttendanceOverviewRow,
   type AttendanceTotals,
   type DriveHead,
+  type MemberPower,
+  type MemberPowerGrant,
   type MyAttendance,
   type MySettings,
   type NewRehearsalInput,
@@ -97,7 +100,8 @@ import {
   type ReportedComment,
   type RollCallEntry,
 } from "./community";
-import { buildDays, drivesOf, missedInARow, nextRehearsal, summarize, type MemberWindow } from "@/lib/attendance";
+import { attendanceDrives, buildDays, drivesOf, missedInARow, nextRehearsal, summarize, type MemberWindow } from "@/lib/attendance";
+import { DRIVES } from "@/lib/drives";
 
 /* ------------------------------------------------------------------ */
 /* Connection                                                           */
@@ -551,6 +555,29 @@ export async function getMemberPhotos(): Promise<Record<string, string>> {
 }
 
 /** Sets or removes your own profile picture (a small square image, as a data URL). */
+export async function updateMyProfile(input: MyProfileUpdate): Promise<Member> {
+  await run(
+    sb().rpc("update_my_profile", {
+      p: {
+        drive: input.drive,
+        drive_interests: input.driveInterests.join(", "),
+        phone: input.phone,
+        birth_day: input.birthDay,
+        birth_month: input.birthMonth,
+        level: input.level,
+        course: input.course,
+        hall: input.hall,
+        experience: input.experience,
+        experience_notes: input.experienceNotes,
+      },
+    }),
+  );
+  changed();
+  const me = await getCurrentMember();
+  if (!me) throw new ApiError("Please sign in again.", "auth");
+  return me;
+}
+
 export async function setMyPhoto(image: string | null): Promise<void> {
   const me = await getCurrentMember();
   if (!me) throw new ApiError("Please sign in again.", "auth");
@@ -1314,7 +1341,7 @@ async function windowFor(member: Member, semesterId: string): Promise<MemberWind
     run<Row[]>(sb().from("semester_weeks").select("week_no, week_start").eq("semester_id", semesterId)),
   ]);
   const start = ms ? weeks.find((w) => w.week_no === ms.start_week_no)?.week_start ?? null : null;
-  return { drives: drivesOf(member.drive, member.profile.driveInterests), from: start, until: member.leftOn };
+  return { drives: attendanceDrives(member.drive), from: start, until: member.leftOn };
 }
 
 async function attendanceOf(member: Member, semesterId: string): Promise<MyAttendance> {
@@ -1334,18 +1361,26 @@ async function attendanceOf(member: Member, semesterId: string): Promise<MyAtten
   return { semesterId, days, summary: summarize(days), next: nextRehearsal(days) };
 }
 
+/** Powers held by office or given ("attendance", "news"); [] before the database has them. */
+async function myPowers(): Promise<MemberPower[]> {
+  return (await run<MemberPower[] | null>(sb().rpc("my_powers")).catch(() => null)) ?? [];
+}
+
 export async function getAttendanceAccess(): Promise<AttendanceAccess> {
   const me = await getCurrentMember();
   if (!me) throw new ApiError("Please sign in again.", "unauthenticated");
-  const [led, rules] = await Promise.all([
+  const [led, rules, powers] = await Promise.all([
     run<string[] | null>(sb().rpc("my_led_drives")),
     run<Record<string, string> | null>(sb().rpc("attendance_rules")).catch(() => null),
+    myPowers(),
   ]);
   const isOfficer = isAdmin(me);
+  const coversAll = isOfficer || powers.includes("attendance");
   return {
-    canTake: isOfficer || (led ?? []).length > 0,
+    canTake: coversAll || (led ?? []).length > 0,
     isOfficer,
     isDirector: me.role === "super_admin",
+    coversAll,
     rules: {
       headDays: Number(rules?.attendance_head_days ?? DEFAULT_ATTENDANCE_RULES.headDays),
       officerDays: Number(rules?.attendance_officer_days ?? DEFAULT_ATTENDANCE_RULES.officerDays),
@@ -1353,7 +1388,7 @@ export async function getAttendanceAccess(): Promise<AttendanceAccess> {
       catchUpUntil: rules?.attendance_catchup_until ?? DEFAULT_ATTENDANCE_RULES.catchUpUntil,
     },
     ledDrives: led ?? [],
-    myDrives: drivesOf(me.drive, me.profile.driveInterests),
+    myDrives: attendanceDrives(me.drive),
   };
 }
 
@@ -1398,6 +1433,7 @@ export async function markAttendance(rehearsalId: string, marks: AttendanceMarkI
     excused: Number(totals.excused ?? 0),
     absent: Number(totals.absent ?? 0),
     changed: Number(totals.changed ?? 0),
+    skipped: Number(totals.skipped ?? 0),
   };
 }
 
@@ -1446,7 +1482,7 @@ export async function getAttendanceOverview(
       new Map(own.map((x) => [x.rehearsal_id, { status: x.status, markedAt: x.marked_at }])),
       new Map(),
       {
-        drives: drivesOf(m.drive, m.profile.driveInterests),
+        drives: attendanceDrives(m.drive),
         from: weekStart.get(startWeek.get(m.id)!) ?? null,
         until: m.leftOn,
       },
@@ -1484,13 +1520,22 @@ export async function setDriveHead(memberId: string, drive: string, on: boolean)
   await run(sb().rpc("set_drive_head", { p_member: memberId, p_drive: drive, p_on: on }));
 }
 
+export async function listMemberPowers(): Promise<MemberPowerGrant[]> {
+  const rows = (await run<Row[] | null>(sb().rpc("list_member_powers")).catch(() => null)) ?? [];
+  return rows.map((r) => ({ memberId: r.member_id, fullName: r.full_name, power: r.power }));
+}
+
+export async function setMemberPower(memberId: string, power: MemberPower, on: boolean): Promise<void> {
+  await run(sb().rpc("set_member_power", { p_member: memberId, p_power: power, p_on: on }));
+}
+
 /** Drive names in use (officers see every member's drive; others their own and the ones they lead). */
 export async function listDrives(): Promise<string[]> {
   const [rows, led] = await Promise.all([
     run<Row[]>(sb().from("members").select("drive, drive_interests").eq("is_active", true)),
     run<string[] | null>(sb().rpc("my_led_drives")),
   ]);
-  const set = new Set<string>(led ?? []);
+  const set = new Set<string>([...DRIVES, ...(led ?? [])]);
   for (const r of rows) for (const d of drivesOf(r.drive ?? "", r.drive_interests ?? "")) set.add(d);
   return [...set].sort();
 }
@@ -1528,11 +1573,13 @@ const toPost = (r: Row): Post => ({
 export async function getNewsAccess(): Promise<NewsAccess> {
   const me = await getCurrentMember();
   if (!me) throw new ApiError("Please sign in again.", "unauthenticated");
-  const [labels, led] = await Promise.all([
+  const [labels, led, powers] = await Promise.all([
     run<string[] | null>(sb().rpc("my_post_labels")),
     run<string[] | null>(sb().rpc("my_led_drives")),
+    myPowers(),
   ]);
-  const isOfficer = isAdmin(me);
+  // Officers, and members given the News power (e.g. the General Secretary).
+  const isOfficer = isAdmin(me) || powers.includes("news");
   return {
     canPost: isOfficer || (led ?? []).length > 0,
     isOfficer,

@@ -5,11 +5,21 @@ import {
   addAdjustment,
   deactivateMember,
   issueSetupCode,
+  setMemberPower,
   setRole,
   unlockMember,
   updateMember,
 } from "@/data/api";
-import { useApiMutation, useCurrentMember, useCurrentSemester, useMember, useMemberAttendance } from "@/data/queries";
+import {
+  useApiMutation,
+  useCurrentMember,
+  useCurrentSemester,
+  useMember,
+  useMemberAttendance,
+  useMemberPowers,
+} from "@/data/queries";
+import type { MemberPower } from "@/data/community";
+import { DRIVES } from "@/lib/drives";
 import { AttendanceCalendar, Legend } from "@/modules/attendance/AttendanceBits";
 import { percent } from "@/lib/attendance";
 import type {
@@ -27,7 +37,7 @@ import { MemberAvatar } from "@/components/Avatar";
 import { Button, ButtonLink } from "@/components/Button";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
 import { setupCodeMessage } from "@/lib/whatsapp";
-import { MoneyField, Segmented, SelectField, TextAreaField, TextField } from "@/components/Field";
+import { MoneyField, Segmented, SelectField, Switch, TextAreaField, TextField } from "@/components/Field";
 import { IconTile, ListRow, ListSection, ValueRow } from "@/components/List";
 import { hasProfile, ProfileRows } from "@/components/ProfileRows";
 import { formatBirthday, parseBirthday } from "@/lib/profile";
@@ -167,6 +177,8 @@ export function MemberDetailPage() {
         )}
       </ListSection>
 
+      {member.isActive && <PowersSection member={member} />}
+
       <ListSection header="Profile">
         {hasProfile(member.profile) ? (
           <ProfileRows profile={member.profile} />
@@ -249,6 +261,63 @@ export function MemberDetailPage() {
       />
       <AdminReceiptSheet payment={receipt} onClose={() => setReceipt(null)} />
     </>
+  );
+}
+
+const POWERS: { power: MemberPower; title: string; subtitle: string }[] = [
+  {
+    power: "attendance",
+    title: "Attendance for Everyone",
+    subtitle: "Marks any member when a drive head is away. Nothing else.",
+  },
+  {
+    power: "news",
+    title: "News Officer",
+    subtitle: "Posts to everyone, pins, sees views and reports, removes comments. No money.",
+  },
+];
+
+/** Extra powers an officer gives a member (officers already have both). */
+function PowersSection({ member }: { member: Member }) {
+  const powers = useMemberPowers();
+  const save = useApiMutation(setMemberPower);
+  const flash = useFlash();
+  const isOfficer = member.role !== "member";
+  const has = (p: MemberPower) => (powers.data ?? []).some((g) => g.memberId === member.id && g.power === p);
+  return (
+    <ListSection
+      header="Extra Powers"
+      footer={
+        save.error ? (
+          <InlineError error={save.error} />
+        ) : isOfficer ? (
+          "Officers have both by their office."
+        ) : (
+          "For secretaries and others who help. Given and taken away by officers; each change is in the activity log."
+        )
+      }
+    >
+      {POWERS.map((p) => (
+        <ListRow
+          key={p.power}
+          title={p.title}
+          subtitle={p.subtitle}
+          trailing={
+            <Switch
+              checked={isOfficer || has(p.power)}
+              disabled={isOfficer || powers.isPending || save.isPending}
+              label={p.title}
+              onChange={(on) =>
+                save.mutate([member.id, p.power, on], {
+                  onSuccess: () =>
+                    flash(`${on ? "Given" : "Taken away"}: ${p.title.toLowerCase()} for ${firstName(member.fullName)}.`, "success"),
+                })
+              }
+            />
+          }
+        />
+      ))}
+    </ListSection>
   );
 }
 
@@ -480,7 +549,18 @@ function EditSheet({
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
         />
-        <TextField label="Drive" value={drive} onChange={(e) => setDrive(e.target.value)} />
+        <SelectField
+          label="Main drive"
+          hint="Attendance is taken by this drive's head. Other drives go under Drive interests."
+          value={drive}
+          onChange={(e) => setDrive(e.target.value)}
+        >
+          {[...new Set([...DRIVES, member.drive].filter(Boolean))].map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </SelectField>
         <TextField
           label="Portfolio"
           optional

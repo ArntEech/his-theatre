@@ -50,6 +50,10 @@ export function AttendanceAdminPage() {
   );
   const missing = (o?.rows ?? []).filter((r) => r.missedInARow >= 3).sort((a, b) => b.missedInARow - a.missedInARow);
   const upcoming = (rehearsals.data ?? []).filter((r) => r.heldOn >= t && r.heldOn <= addDays(t, 28));
+  const past = (rehearsals.data ?? [])
+    .filter((r) => r.heldOn < t)
+    .sort((a, b) => b.heldOn.localeCompare(a.heldOn));
+  const [showAllPast, setShowAllPast] = useState(false);
 
   return (
     <>
@@ -156,8 +160,30 @@ export function AttendanceAdminPage() {
         )}
       </ListSection>
 
+      {past.length > 0 && (
+        <ListSection
+          header="Past Rehearsals"
+          footer="No meeting on a day that's passed? Tap it and mark it as no rehearsal, so it doesn't count for anyone."
+        >
+          {(showAllPast ? past : past.slice(0, 6)).map((r) => (
+            <ListRow
+              key={r.id}
+              title={formatDay(r.heldOn)}
+              subtitle={[r.title || (r.kind === "extra" ? "Extra rehearsal" : "Rehearsal"), r.drive ?? "Everyone"]
+                .filter(Boolean)
+                .join(" · ")}
+              trailing={r.isCancelled ? "No rehearsal" : undefined}
+              onClick={() => setActing(r)}
+            />
+          ))}
+          {past.length > 6 && !showAllPast && (
+            <ListRow title={`Show all ${past.length}`} onClick={() => setShowAllPast(true)} />
+          )}
+        </ListSection>
+      )}
+
       <AddRehearsalSheet open={adding} onClose={() => setAdding(false)} today={t} drives={drives.data ?? []} isOfficer />
-      <RehearsalActionSheet rehearsal={acting} onClose={() => setActing(null)} canChange />
+      <RehearsalActionSheet rehearsal={acting} onClose={() => setActing(null)} canChange today={t} />
       <DriveHeadsSheet open={heads} onClose={() => setHeads(false)} canEdit={director} drives={drives.data ?? []} />
     </>
   );

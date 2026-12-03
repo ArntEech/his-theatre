@@ -62,7 +62,7 @@ export function SettingsPage() {
   }
 
   const items: Item[] = [
-    { key: "account", title: "Account", subtitle: "Your details and Member ID", icon: UserRound, color: "gold", section: "main", words: "profile name phone drive member id details", to: "/profile" },
+    { key: "account", title: "Account", subtitle: "Your drives, phone and details", icon: UserRound, color: "gold", section: "main", words: "profile name phone drive interests birthday member id details edit", to: "/settings/account" },
     { key: "looks", title: "Personalization", subtitle: "Looks, eye care, text size, font", icon: Palette, color: "orange", section: "main", words: "theme day night dark clear blur frosted eye care text size font appearance look", to: "/settings/personalization" },
     { key: "notifications", title: "Notifications", subtitle: "Phone alerts and birthday post", icon: Bell, color: "orange", section: "main", words: "alerts reminders push birthday", to: "/settings/notifications" },
     { key: "pin", title: "Change PIN", icon: KeyRound, color: "gray", section: "security", words: "password pin security", onClick: () => setPinOpen(true) },

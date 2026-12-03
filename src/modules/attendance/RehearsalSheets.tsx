@@ -76,20 +76,27 @@ export function RehearsalActionSheet({
   rehearsal,
   onClose,
   canChange,
+  today,
 }: {
   rehearsal: Rehearsal | null;
   onClose: () => void;
   canChange: boolean;
+  /** The semester's today; a rehearsal before it has already happened. */
+  today: string;
 }) {
   const [reason, setReason] = useState("");
   const change = useApiMutation(cancelRehearsal);
   const flash = useFlash();
   const r = rehearsal;
+  const past = Boolean(r && today && r.heldOn < today);
   function act(cancel: boolean) {
     if (!r) return;
     change.mutate([r.id, reason, cancel], {
       onSuccess: () => {
-        flash(cancel ? "Rehearsal cancelled. A notice is on News." : "Rehearsal restored.", "success");
+        flash(
+          cancel ? (past ? "Marked as no rehearsal." : "Rehearsal cancelled. A notice is on News.") : "Rehearsal restored.",
+          "success",
+        );
         setReason("");
         onClose();
       },
@@ -113,15 +120,17 @@ export function RehearsalActionSheet({
                 onChange={(e) => setReason(e.target.value)}
                 maxLength={200}
                 rows={2}
-                placeholder="Church programme in the auditorium"
+                placeholder={past ? "No meeting: hall taken for HDC" : "Church programme in the auditorium"}
                 optional
               />
               <InlineError error={change.error} />
               <Button variant="destructive" block loading={change.isPending} onClick={() => act(true)}>
-                Cancel This Rehearsal
+                {past ? "Mark as No Rehearsal" : "Cancel This Rehearsal"}
               </Button>
               <p className="px-1 text-footnote text-label-2">
-                Nobody is marked absent, and a notice goes out on News to the people it was for.
+                {past
+                  ? "The day stops counting for everyone. Any marks already taken are kept but don't count, and come back if you restore it. No notice is posted."
+                  : "Nobody is marked absent, and a notice goes out on News to the people it was for."}
               </p>
             </>
           )}

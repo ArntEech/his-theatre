@@ -11,6 +11,7 @@ import { RedirectIfSignedIn, RequireAdmin, RequireAuth } from "@/components/guar
 import { SignInPage } from "@/modules/auth/SignInPage";
 import { ActivatePage } from "@/modules/auth/ActivatePage";
 import { ProfilePage } from "@/modules/auth/ProfilePage";
+import { AccountPage } from "@/modules/settings/AccountPage";
 import { SettingsPage } from "@/modules/settings/SettingsPage";
 import { PersonalizationPage } from "@/modules/settings/PersonalizationPage";
 import { DevicesPage } from "@/modules/settings/DevicesPage";
@@ -118,6 +119,7 @@ export default function App() {
               <Route path="announcements" element={<NewsPage />} />
               <Route path="profile" element={<ProfilePage />} />
               <Route path="settings" element={<SettingsPage />} />
+              <Route path="settings/account" element={<AccountPage />} />
               <Route path="settings/personalization" element={<PersonalizationPage />} />
               <Route path="settings/notifications" element={<NotificationsPage />} />
               <Route path="settings/devices" element={<DevicesPage />} />

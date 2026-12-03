@@ -410,6 +410,21 @@ export interface NewMemberInput {
   startWeekNo: number;
 }
 
+/** What a member can change about themselves (Settings → Account). */
+export interface MyProfileUpdate {
+  drive: string;
+  /** Other drives of interest; the main drive is left out. */
+  driveInterests: string[];
+  phone: string;
+  birthDay: number | null;
+  birthMonth: number | null;
+  level: number | null;
+  course: string;
+  hall: string;
+  experience: string;
+  experienceNotes: string;
+}
+
 export type MemberUpdate = Partial<
   Pick<Member, "fullName" | "phone" | "drive" | "category" | "portfolio">
 > & {

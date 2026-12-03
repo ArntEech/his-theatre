@@ -27,6 +27,12 @@ export interface OwnMark {
   markedAt: IsoDateTime | null;
 }
 
+/** Attendance follows the main drive only (drive interests don't count). */
+export function attendanceDrives(drive: string): string[] {
+  const d = drive.trim();
+  return d ? [d] : [];
+}
+
 /** Their main drive plus the drives listed as interests ("A, B"). */
 export function drivesOf(drive: string, interests: string): string[] {
   const all = [drive, ...interests.split(",")].map((d) => d.trim()).filter(Boolean);
@@ -124,10 +130,13 @@ export function percent(rate: number | null): string {
  * Last day this person may mark a rehearsal: drive heads 3 days after, officers 7, the Director
  * until the semester closes (null). Rehearsals before the launch stay open until the catch-up date.
  */
-export function markDeadline(heldOn: IsoDate, access: Pick<AttendanceAccess, "isDirector" | "isOfficer" | "rules">): IsoDate | null {
+export function markDeadline(
+  heldOn: IsoDate,
+  access: Pick<AttendanceAccess, "isDirector" | "isOfficer" | "rules"> & { coversAll?: boolean },
+): IsoDate | null {
   if (access.isDirector) return null;
   const { rules } = access;
-  let d = addDays(heldOn, access.isOfficer ? rules.officerDays : rules.headDays);
+  let d = addDays(heldOn, access.isOfficer || access.coversAll ? rules.officerDays : rules.headDays);
   if (rules.catchUpBefore && rules.catchUpUntil && heldOn < rules.catchUpBefore && rules.catchUpUntil > d) d = rules.catchUpUntil;
   return d;
 }
