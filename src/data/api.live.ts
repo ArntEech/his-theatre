@@ -1,3 +1,5 @@
+import type { AttendanceExportRow } from "./types";
+import { isValidLevel } from "@/lib/profile";
 // LIVE IMPLEMENTATION: the real His Theatre data, in Supabase.
 //
 // Same functions and shapes as api.mock.ts, so screens can't tell which one they use.
@@ -28,6 +30,7 @@ import {
   weeksOf,
   adjustmentRow,
   type Snapshot,
+  memberName,
 } from "./derive";
 import {
   ApiError,
@@ -228,8 +231,8 @@ function profileColumns(p: Partial<MemberProfile>): Row {
     out.birth_month = month;
   }
   if (p.level !== undefined) {
-    if (p.level !== null && (!Number.isInteger(p.level) || p.level < 100 || p.level > 900))
-      throw new ApiError("Level should be like 100, 200, 300 or 400.", "invalid");
+    if (p.level !== null && !isValidLevel(p.level))
+      throw new ApiError("Level should be like 100, 200, 300 or 400, or Postgraduate.", "invalid");
     out.level = p.level;
   }
   if (p.joinedAs !== undefined) out.joined_as = p.joinedAs;
@@ -1514,6 +1517,31 @@ export async function getAttendanceOverview(
 export async function listDriveHeads(): Promise<DriveHead[]> {
   const rows = await run<Row[]>(sb().rpc("list_drive_heads"));
   return rows.map((r) => ({ memberId: r.member_id, fullName: r.full_name, drive: r.drive }));
+}
+
+/** Officers: every record behind the screens, for the backup and the dues-start list. */
+export async function getOfficerRecords(): Promise<{ snapshot: Snapshot; attendance: AttendanceExportRow[] }> {
+  const { s } = await asAdmin();
+  const [marks, rehearsals] = await Promise.all([
+    all("attendance", ["rehearsal_id", "member_id"]),
+    all("rehearsals", ["held_on", "id"]),
+  ]);
+  const byId = new Map(rehearsals.map((r) => [r.id as string, r]));
+  const attendance = marks
+    .map((a) => {
+      const r = byId.get(a.rehearsal_id);
+      return {
+        heldOn: (r?.held_on as string) ?? "",
+        title: r ? [r.title || (r.kind === "extra" ? "Extra rehearsal" : "Rehearsal"), r.drive].filter(Boolean).join(" · ") : "",
+        cancelled: Boolean(r?.is_cancelled),
+        memberId: a.member_id as string,
+        status: a.status as string,
+        markedByName: a.marked_by ? memberName(s, a.marked_by) : "",
+        markedAt: (a.marked_at as string) ?? "",
+      };
+    })
+    .sort((x, y) => x.heldOn.localeCompare(y.heldOn));
+  return { snapshot: s, attendance };
 }
 
 export async function setDriveHead(memberId: string, drive: string, on: boolean): Promise<void> {

@@ -30,6 +30,7 @@ export const {
   getMember,
   addMember,
   updateMember,
+  getOfficerRecords,
   deactivateMember,
   recordPayment,
   reversePayment,

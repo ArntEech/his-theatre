@@ -214,6 +214,10 @@ export function useDriveHeads() {
   return useQuery({ queryKey: ["driveHeads"], queryFn: api.listDriveHeads, staleTime: 5 * 60_000 });
 }
 
+export function useOfficerRecords(enabled = true) {
+  return useQuery({ queryKey: ["officerRecords"], queryFn: api.getOfficerRecords, enabled, staleTime: 60_000 });
+}
+
 export function useMemberPowers() {
   return useQuery({ queryKey: ["memberPowers"], queryFn: api.listMemberPowers, staleTime: 5 * 60_000 });
 }

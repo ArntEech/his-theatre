@@ -1,0 +1,25 @@
+# Keeps the Supabase free-plan project active during quiet weeks (it pauses after about a
+# week without traffic). Calls the public health endpoint with the publishable key, which is
+# public by design (see .env.example). Can also be run by hand from the Actions tab.
+name: Keep database awake
+
+on:
+  schedule:
+    - cron: "17 10 */3 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping Supabase
+        env:
+          SUPABASE_URL: https://qjpsbsgwxqyqwdoowywh.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_I00TKF-PkgVzRYAm03Y6vQ_NwFzj-fo
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -H "apikey: $SUPABASE_PUBLISHABLE_KEY" "$SUPABASE_URL/auth/v1/health")
+          echo "Health check returned $code"
+          test "$code" = "200"

@@ -1,7 +1,11 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { Download, KeyRound, UserPlus } from "lucide-react";
-import { useMembers } from "@/data/queries";
+import { Archive, CalendarClock, Download, KeyRound, UserPlus } from "lucide-react";
+import { useCurrentSemester, useMembers, useOfficerRecords } from "@/data/queries";
+import { waitingForStartWeek } from "@/lib/startWeeks";
+import { backupZip } from "@/lib/backup";
+import { downloadBytes } from "@/lib/zip";
+import { useFlash } from "@/components/Flash";
 import type { DuesStatus, MemberListItem } from "@/data/types";
 import { PageHeader } from "@/components/PageHeader";
 import { ButtonLink } from "@/components/Button";
@@ -92,6 +96,21 @@ export function MembersPage() {
     (i) => i.member.isActive && !i.member.isActivated,
   ).length;
   const owing = (list.data ?? []).reduce((s, i) => s + (i.dues?.owing ?? 0), 0);
+  const semester = useCurrentSemester();
+  const records = useOfficerRecords();
+  const flash = useFlash();
+  const waiting =
+    records.data && semester.data ? waitingForStartWeek(records.data.snapshot, semester.data.id).length : 0;
+
+  function downloadBackup() {
+    if (!records.data) return;
+    downloadBytes(
+      `his-theatre-backup-${localToday()}.zip`,
+      backupZip(records.data.snapshot, records.data.attendance),
+      "application/zip",
+    );
+    flash("Backup downloaded. Keep it somewhere private.", "success");
+  }
 
   return (
     <>
@@ -119,11 +138,25 @@ export function MembersPage() {
             subtitle={`${notSignedIn} ${notSignedIn === 1 ? "person hasn't" : "people haven't"} signed in yet`}
           />
         )}
+        {waiting > 0 && (
+          <ListRow
+            to="/admin/members/start-weeks"
+            leading={<IconTile icon={CalendarClock} color="charcoal" />}
+            title="Needs a Start Week"
+            subtitle={`${waiting} ${waiting === 1 ? "person's" : "people's"} dues and attendance haven't started yet`}
+          />
+        )}
         <ListRow
           leading={<IconTile icon={Download} color="blue" />}
           title="Download Master List"
           subtitle="Everyone's ID, name, portfolio and dues, for Excel or Sheets"
           onClick={all.data ? () => downloadMasterList(all.data) : undefined}
+        />
+        <ListRow
+          leading={<IconTile icon={Archive} color="gray" />}
+          title="Download Backup"
+          subtitle="Members, payments, expenses and attendance, as spreadsheets in one file"
+          onClick={records.data ? downloadBackup : undefined}
         />
       </ListSection>
 
