@@ -36,6 +36,10 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,woff2,png,webp,svg}"],
         navigateFallback: "index.html",
         cleanupOutdatedCaches: true,
+        // A new version takes over as soon as it has downloaded, instead of waiting until
+        // every open copy of the app is closed. The page then reloads onto it (src/main.tsx).
+        skipWaiting: true,
+        clientsClaim: true,
         // Shows phone notifications (public/push-handler.js).
         importScripts: ["push-handler.js"],
         // Never cache calls to the database; the app keeps its own offline copy of what you last saw.
