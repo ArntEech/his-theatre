@@ -58,10 +58,26 @@ export async function checkForUpdate(auto = false): Promise<UpdateStatus> {
   return state.status;
 }
 
-/** Switch to a downloaded version now, if it hasn't switched by itself. */
+/**
+ * Switch to a downloaded version now, if it hasn't switched by itself: the waiting version is
+ * told to take over and the page reloads onto it. If the switch is slow the page reloads anyway.
+ */
 export function restartNow() {
-  if (restart) restart();
-  else window.location.reload();
+  const waiting = registration?.waiting;
+  if (!waiting || !("serviceWorker" in navigator)) {
+    if (restart) restart();
+    window.location.reload();
+    return;
+  }
+  let done = false;
+  const reload = () => {
+    if (done) return;
+    done = true;
+    window.location.reload();
+  };
+  navigator.serviceWorker.addEventListener("controllerchange", reload, { once: true });
+  waiting.postMessage({ type: "SKIP_WAITING" });
+  setTimeout(reload, 4000);
 }
 
 export function useAppUpdate(): State {
