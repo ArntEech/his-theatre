@@ -48,6 +48,20 @@ export function AddMemberPage() {
 
   const driveValue = drive === NEW_DRIVE ? newDrive.trim() : drive;
 
+  // Someone already in the app with the same phone number or name: probably a second registration.
+  const digits = (v: string) => v.replace(/\D/g, "").replace(/^233/, "0");
+  const words = (v: string) => v.toLowerCase().replace(/[^a-z ]/g, " ").split(/\s+/).filter(Boolean).sort().join(" ");
+  const duplicates = useMemo(() => {
+    const p = digits(phone);
+    const n = words(fullName);
+    return (all.data ?? [])
+      .map((i) => i.member)
+      .filter(
+        (m) =>
+          (p.length >= 9 && digits(m.phone) === p) || (n.split(" ").length >= 2 && words(m.fullName) === n),
+      );
+  }, [all.data, phone, fullName]);
+
   function submit(e: FormEvent) {
     e.preventDefault();
     add.mutate([{ fullName, phone, drive: driveValue, category, portfolio, startWeekNo }], {
@@ -117,6 +131,24 @@ export function AddMemberPage() {
           onChange={(e) => setPhone(e.target.value)}
           optional
         />
+        {duplicates.length > 0 && (
+          <div role="status" className="rounded-[0.75rem] bg-behind/15 p-3 text-subhead ring-[0.5px] ring-behind/40">
+            <p className="font-semibold">Already in the app?</p>
+            <ul className="mt-1 text-label-2">
+              {duplicates.map((m) => (
+                <li key={m.id}>
+                  {m.fullName} · {m.memberCode}
+                  {m.phone ? ` · ${m.phone}` : ""}
+                  {m.isActive ? "" : " · left"}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-footnote text-label-2">
+              Same {duplicates.some((m) => digits(m.phone) === digits(phone) && digits(phone)) ? "phone number" : "name"}.
+              Check it isn't the same person before adding.
+            </p>
+          </div>
+        )}
         <SelectField label="Drive" value={drive} onChange={(e) => setDrive(e.target.value)}>
           {drives.map((d) => (
             <option key={d} value={d}>

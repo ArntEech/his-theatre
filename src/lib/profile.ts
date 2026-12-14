@@ -5,6 +5,33 @@ const MONTHS = [
   "July", "August", "September", "October", "November", "December",
 ];
 
+/** Level stored for postgraduate students (undergraduate levels are 100 to 900). */
+export const POSTGRADUATE_LEVEL = 1000;
+
+/** The level choices, in order. */
+export const LEVEL_OPTIONS: { value: number; label: string }[] = [
+  ...[100, 200, 300, 400, 500, 600].map((v) => ({ value: v, label: `Level ${v}` })),
+  { value: POSTGRADUATE_LEVEL, label: "Postgraduate" },
+];
+
+/** The level choices, plus the current value if it isn't one of them. */
+export function levelChoices(current: string): { value: number; label: string }[] {
+  const n = Number(current);
+  if (!current || LEVEL_OPTIONS.some((o) => o.value === n)) return LEVEL_OPTIONS;
+  return [...LEVEL_OPTIONS, { value: n, label: levelLabel(n) }].sort((a, b) => a.value - b.value);
+}
+
+/** "Level 300", "Postgraduate", or "" when not given. */
+export function levelLabel(level: number | null): string {
+  if (!level) return "";
+  return level === POSTGRADUATE_LEVEL ? "Postgraduate" : `Level ${level}`;
+}
+
+/** A level the database accepts: 100 to 900 in hundreds, or postgraduate. */
+export function isValidLevel(level: number): boolean {
+  return level === POSTGRADUATE_LEVEL || (Number.isInteger(level) && level >= 100 && level <= 900 && level % 100 === 0);
+}
+
 /** "12 April", or "" when not given. */
 export function formatBirthday(p: Pick<MemberProfile, "birthDay" | "birthMonth">): string {
   if (!p.birthDay || !p.birthMonth) return "";

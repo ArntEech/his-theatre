@@ -1,3 +1,4 @@
+import { levelLabel } from "@/lib/profile";
 import type { MemberProfile } from "@/data/types";
 import { formatBirthday, JOINED_AS_LABEL } from "@/lib/profile";
 import { ValueRow } from "./List";
@@ -6,7 +7,7 @@ import { ValueRow } from "./List";
 export function ProfileRows({ profile }: { profile: MemberProfile }) {
   const rows: [string, string][] = [
     ["Birthday", formatBirthday(profile)],
-    ["Level", profile.level ? String(profile.level) : ""],
+    ["Level", levelLabel(profile.level)],
     ["Course", profile.course],
     ["Hall of residence", profile.hall],
     ["Joined as", profile.joinedAs ? JOINED_AS_LABEL[profile.joinedAs] : ""],

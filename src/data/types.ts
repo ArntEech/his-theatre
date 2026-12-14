@@ -410,6 +410,17 @@ export interface NewMemberInput {
   startWeekNo: number;
 }
 
+/** One attendance mark, for the officers' backup. */
+export interface AttendanceExportRow {
+  heldOn: IsoDate;
+  title: string;
+  cancelled: boolean;
+  memberId: string;
+  status: string;
+  markedByName: string;
+  markedAt: string;
+}
+
 /** What a member can change about themselves (Settings → Account). */
 export interface MyProfileUpdate {
   drive: string;

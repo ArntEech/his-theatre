@@ -1,3 +1,4 @@
+import { HallPicker } from "@/components/HallPicker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Camera, Check } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,12 +14,11 @@ import { InlineError } from "@/components/States";
 import { useFlash } from "@/components/Flash";
 import { DRIVES } from "@/lib/drives";
 import { drivesOf } from "@/lib/attendance";
-import { formatBirthday, parseBirthday } from "@/lib/profile";
+import { formatBirthday, levelChoices, parseBirthday } from "@/lib/profile";
 import { roleLabel } from "@/lib/roles";
 import { squarePhoto } from "@/lib/photo";
 import { cx } from "@/lib/cx";
 
-const LEVELS = ["100", "200", "300", "400", "500", "600"];
 const EXPERIENCE = ["None yet", "Some (church/school)", "Experienced"];
 
 /** Settings → Account: the details a member keeps up to date themselves. */
@@ -244,20 +244,14 @@ function DetailsForm({ me }: { me: Member }) {
       />
       <SelectField label="Level" optional value={form.level} onChange={(e) => set("level", e.target.value)}>
         <option value="">Not given</option>
-        {[...new Set([...LEVELS, form.level].filter(Boolean))].map((l) => (
-          <option key={l} value={l}>
-            Level {l}
+        {levelChoices(form.level).map((o) => (
+          <option key={o.value} value={String(o.value)}>
+            {o.label}
           </option>
         ))}
       </SelectField>
       <TextField label="Course" optional maxLength={120} value={form.course} onChange={(e) => set("course", e.target.value)} />
-      <TextField
-        label="Hall of residence"
-        optional
-        maxLength={120}
-        value={form.hall}
-        onChange={(e) => set("hall", e.target.value)}
-      />
+      <HallPicker optional value={form.hall} onChange={(h) => set("hall", h)} />
       <SelectField label="Acting experience" optional value={form.experience} onChange={(e) => set("experience", e.target.value)}>
         <option value="">Not given</option>
         {[...new Set([...EXPERIENCE, form.experience].filter(Boolean))].map((x) => (

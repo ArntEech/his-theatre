@@ -31,6 +31,7 @@ import { TodayPage } from "@/modules/admin/TodayPage";
 import { MembersPage } from "@/modules/admin/MembersPage";
 import { AddMemberPage } from "@/modules/admin/AddMemberPage";
 import { SetupCodesPage } from "@/modules/admin/SetupCodesPage";
+import { StartWeeksPage } from "@/modules/admin/StartWeeksPage";
 import { MemberDetailPage } from "@/modules/admin/MemberDetailPage";
 import { RecordPaymentPage } from "@/modules/admin/RecordPaymentPage";
 import { ExpensesPage } from "@/modules/admin/ExpensesPage";
@@ -143,6 +144,7 @@ export default function App() {
                   ["members", <MembersPage />],
                   ["members/new", <AddMemberPage />],
                   ["members/setup-codes", <SetupCodesPage />],
+                  ["members/start-weeks", <StartWeeksPage />],
                   ["members/:id", <MemberDetailPage />],
                   ["pay", <RecordPaymentPage />],
                   ["expenses", <ExpensesPage />],

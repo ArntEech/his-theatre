@@ -20,6 +20,7 @@ import { DuesCard } from "./DuesCard";
 import { PaymentList } from "./PaymentList";
 import { ReceiptSheet } from "./ReceiptSheet";
 import { AttendanceCard } from "@/modules/attendance/AttendanceCard";
+import { NotifyPrompt } from "@/modules/settings/NotifyPrompt";
 
 export function HomePage() {
   const { data: me } = useCurrentMember();
@@ -38,6 +39,7 @@ export function HomePage() {
       />
 
       {me?.officerPending && <OfficerPinPrompt />}
+      <NotifyPrompt />
 
       {semester.isError && (
         <ErrorNotice error={semester.error} onRetry={() => semester.refetch()} />

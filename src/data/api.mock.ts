@@ -1,3 +1,6 @@
+import type { AttendanceExportRow } from "./types";
+import type { Snapshot } from "./derive";
+import { isValidLevel } from "@/lib/profile";
 // DEMO DATA. Used when the Supabase settings are missing (see src/data/api.ts and api.live.ts).
 //
 // Every screen reads and changes data ONLY through the functions exported here.
@@ -548,8 +551,8 @@ export async function updateMyProfile(input: MyProfileUpdate): Promise<Member> {
   if (phone && !/^\+?[0-9 ]{9,16}$/.test(phone)) throw new ApiError("Write the phone number like 0241234567.", "invalid");
   if ((input.birthDay === null) !== (input.birthMonth === null))
     throw new ApiError("Give both the day and month of your birthday.", "invalid");
-  if (input.level !== null && (input.level < 100 || input.level > 900 || input.level % 100 !== 0))
-    throw new ApiError("Level should be like 100, 200, 300 or 400.", "invalid");
+  if (input.level !== null && !isValidLevel(input.level))
+    throw new ApiError("Level should be like 100, 200, 300 or 400, or Postgraduate.", "invalid");
   const member = findMember(me.id);
   const before = member.drive.trim();
   member.drive = drive;
@@ -780,7 +783,7 @@ export async function updateMember(id: string, patch: MemberUpdate): Promise<Mem
     const next = { ...member.profile, ...patch.profile };
     if ((next.birthDay === null) !== (next.birthMonth === null))
       throw new ApiError("Give both the day and month of the birthday.", "invalid");
-    if (next.level !== null && (!Number.isInteger(next.level) || next.level < 100 || next.level > 900))
+    if (next.level !== null && !isValidLevel(next.level))
       throw new ApiError("Level should be like 100, 200, 300 or 400.", "invalid");
     if (JSON.stringify(next) !== JSON.stringify(member.profile)) {
       member.profile = next;
@@ -2076,6 +2079,40 @@ export async function setDriveHead(memberId: string, drive: string, on: boolean)
   if (on) c.driveHeads.push({ memberId, drive: d });
   audit(me, "insert", "drive_heads", on ? `made ${m.fullName} head of ${d}` : `removed ${m.fullName} as head of ${d}`);
   persist();
+}
+
+/** Officers: every record behind the screens, for the backup and the dues-start list. */
+export async function getOfficerRecords(): Promise<{ snapshot: Snapshot; attendance: AttendanceExportRow[] }> {
+  await delay();
+  requireAdmin();
+  const c = community();
+  const attendance = c.attendance
+    .map((a) => {
+      const r = c.rehearsals.find((x) => x.id === a.rehearsalId);
+      return {
+        heldOn: r?.heldOn ?? "",
+        title: r ? [r.title || (r.kind === "extra" ? "Extra rehearsal" : "Rehearsal"), r.drive].filter(Boolean).join(" · ") : "",
+        cancelled: Boolean(r?.isCancelled),
+        memberId: a.memberId,
+        status: a.status,
+        markedByName: a.markedBy ? memberName(a.markedBy) : "",
+        markedAt: a.markedAt,
+      };
+    })
+    .sort((x, y) => x.heldOn.localeCompare(y.heldOn));
+  const snapshot: Snapshot = {
+    members: db.members,
+    semesters: db.semesters,
+    weeks: db.weeks,
+    rates: db.rates,
+    memberSemesters: db.memberSemesters,
+    adjustments: db.adjustments,
+    payments: db.payments,
+    expenses: db.expenses,
+    income: db.income,
+    handovers: db.handovers,
+  };
+  return { snapshot: structuredClone(snapshot), attendance };
 }
 
 export async function listMemberPowers(): Promise<MemberPowerGrant[]> {

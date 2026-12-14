@@ -1,3 +1,4 @@
+import { HallPicker } from "@/components/HallPicker";
 import { useState, type FormEvent } from "react";
 import { useParams } from "react-router";
 import { DoorOpen, KeyRound, LockOpen, Pencil, Plus, Scale, ShieldCheck } from "lucide-react";
@@ -40,7 +41,7 @@ import { setupCodeMessage } from "@/lib/whatsapp";
 import { MoneyField, Segmented, SelectField, Switch, TextAreaField, TextField } from "@/components/Field";
 import { IconTile, ListRow, ListSection, ValueRow } from "@/components/List";
 import { hasProfile, ProfileRows } from "@/components/ProfileRows";
-import { formatBirthday, parseBirthday } from "@/lib/profile";
+import { formatBirthday, levelChoices, parseBirthday } from "@/lib/profile";
 import { Sheet } from "@/components/Sheet";
 import { ContentUnavailable, ErrorNotice, InlineError, LoadingBlock } from "@/components/States";
 import { useFlash } from "@/components/Flash";
@@ -610,14 +611,14 @@ function EditSheet({
           value={birthday}
           onChange={(e) => setBirthday(e.target.value)}
         />
-        <TextField
-          label="Level"
-          optional
-          inputMode="numeric"
-          placeholder="300"
-          value={level}
-          onChange={(e) => setLevel(e.target.value.replace(/\D/g, "").slice(0, 3))}
-        />
+        <SelectField label="Level" optional value={level} onChange={(e) => setLevel(e.target.value)}>
+          <option value="">Not given</option>
+          {levelChoices(level).map((o) => (
+            <option key={o.value} value={String(o.value)}>
+              {o.label}
+            </option>
+          ))}
+        </SelectField>
         <Segmented<JoinedAs | "">
           label="Joined as"
           value={joinedAs}
@@ -629,7 +630,7 @@ function EditSheet({
           ]}
         />
         <TextField label="Course" optional maxLength={120} value={course} onChange={(e) => setCourse(e.target.value)} />
-        <TextField label="Hall of residence" optional maxLength={120} value={hall} onChange={(e) => setHall(e.target.value)} />
+        <HallPicker optional value={hall} onChange={setHall} />
         <TextField
           label="Drive interests"
           optional
